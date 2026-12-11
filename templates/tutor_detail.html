@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% macro source_links(ids, source_map) -%}
+  {%- if ids -%}
+  <span class="sources">
+    {%- for sid in ids %}{% set s = source_map.get(sid) %}{% if s %}
+    <a class="source-chip {{ s.kind }}" href="{{ url_for('document_page', document_id=s.document_id) }}#p{{ s.page_number }}"
+       title="{{ s.title }}">{% if s.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
+    {%- endif %}{% endfor %}
+  </span>
+  {%- else -%}
+  <span class="badge-none">참고 자료 근거 없음</span>
+  {%- endif -%}
+{%- endmacro %}
+{% block content %}
+{% for message in get_flashed_messages() %}<p class="alert" role="alert">{{ message }}</p>{% endfor %}
+{% if needs_reextract %}
+<p class="alert">이 과제 파일은 띄어쓰기 없이 저장된 텍스트예요. 검색 정확도를 위해 <a href="{{ url_for('document_page', document_id=document.id) }}">원문 화면</a>에서 "텍스트 다시 추출 후 처리"를 눌러 주세요.</p>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{ document.title }}</h2>
+      <span class="todo-meta">{{ document.page_count }}{% if is_word(document) %}개 구역{% else %}페이지{% endif %} · <a href="{{ url_for('document_page', document_id=document.id) }}">원문 보기</a></span>
+    </div>
+  </div>
+  <p class="muted">AI는 이 과제 파일과 자료실에 올린 강의 자료만 근거로 답해요. 근거가 없는 내용은 "근거 없음"으로 표시해요.</p>
+</section>
+
+<section class="card" id="analysis">
+  <div class="card-head">
+    <h2>1. 과제 분석</h2>
+    <form method="post" action="{{ url_for('tutor_analyze', document_id=document.id) }}" data-ai>
+      <button class="btn {% if analysis %}btn-secondary{% else %}btn-primary{% endif %}">{% if analysis %}다시 분석{% else %}과제 분석하기{% endif %}</button>
+    </form>
+  </div>
+  {% if analysis %}
+    {% for category, label in labels.items() %}
+    <h3 class="sub-head">{{ label }}</h3>
+    {% if analysis[category] %}
+    <ul class="analysis-list">
+      {% for item in analysis[category] %}
+      <li>
+        {{ item.requirement_text }}
+        <span class="evidence">
+          {% if item.page_number %}
+          <a href="{{ url_for('document_page', document_id=document.id) }}#p{{ item.page_number }}">과제 {{ source_label(document.id, item.page_number) }}</a>
+          {% if item.evidence_quote %}“{{ item.evidence_quote }}”{% endif %}
+          {% else %}
+          <span class="badge-none">원문에서 확인되지 않음</span>
+          {% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">과제 파일에 명시된 내용이 없어요.</p>
+    {% endif %}
+    {% endfor %}
+  {% else %}
+  <p class="muted">과제 파일에서 목적, 요구사항, 제출물, 제약 조건을 원문 위치(페이지 또는 제목·문단)와 함께 정리해요.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="report">
+  <div class="card-head">
+    <h2>2. 학습 가이드</h2>
+    {% if analysis %}
+    <form method="post" action="{{ url_for('tutor_report', document_id=document.id) }}" data-ai>
+      <button class="btn {% if report %}btn-secondary{% else %}btn-primary{% endif %}">{% if report %}다시 만들기{% else %}학습 가이드 만들기{% endif %}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if not analysis %}
+  <p class="muted">과제 분석을 먼저 해 주세요.</p>
+  {% elif not report %}
+  <p class="muted">과제 의도, 필요한 배경지식, 권장 학습 순서, 이해도 확인 문제를 자료실의 강의 자료를 근거로 만들어요.</p>
+  {% else %}
+    {% if not report.lecture_found %}
+    <p class="alert">자료실에서 이 과제와 관련된 강의 자료를 찾지 못했어요. 배경지식 설명은 강의 자료를 올린 뒤 다시 만들어 주세요.</p>
+    {% endif %}
+    <h3 class="sub-head">과제의 목적과 의도</h3>
+    {% if report.intent.text %}
+    <p>{{ report.intent.text }}</p>{{ source_links(report.intent.sources, source_map) }}
+    {% else %}<p><span class="badge-none">과제 파일에서 근거를 찾지 못했어요</span></p>{% endif %}
+
+    <h3 class="sub-head">필요한 배경지식</h3>
+    {% if report.background %}
+    <ul class="analysis-list">
+      {% for b in report.background %}
+      <li><strong>{{ b.concept }}</strong><p>{{ b.explanation }}</p>{{ source_links(b.sources, source_map) }}
+        {% if b.weak %}<span class="badge-none" title="설명의 핵심 단어가 출처 자료에 거의 없어요">출처 일치도 낮음</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if report.missing %}
+    <div class="missing">
+      <strong>참고 자료에 근거가 없는 개념</strong>
+      <p class="muted">과제에 필요해 보이지만 올린 강의 자료에서 설명을 찾지 못해, 추측해서 설명하지 않았어요. 관련 자료를 자료실에 올려 주세요.</p>
+      <ul>{% for m in report.missing %}<li>{{ m }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if not report.background and not report.missing %}<p class="muted">정리된 배경지식이 없어요.</p>{% endif %}
+
+    <h3 class="sub-head">권장 학습 순서</h3>
+    <ol class="analysis-list">
+      {% for s in report.study_steps %}
+      <li><strong>{{ s.title }}</strong>{% if s.detail %}<p>{{ s.detail }}</p>{% endif %}{{ source_links(s.sources, source_map) }}</li>
+      {% endfor %}
+    </ol>
+
+    <p class="muted">아래 "3. 이해도 확인 문제 풀기"에서 이 가이드의 문제를 직접 풀고 피드백을 받을 수 있어요.</p>
+    <p class="todo-meta">{{ report.created_at }}에 만들었어요.</p>
+  {% endif %}
+</section>
+
+<section class="card" id="quiz">
+  <div class="card-head"><h2>3. 이해도 확인 문제 풀기</h2></div>
+  {% if not quiz %}
+  <p class="muted">학습 가이드를 만들면 자료에 근거한 문제가 생겨요.</p>
+  {% else %}
+  <p class="muted">배경지식 설명과 출처 페이지를 먼저 읽고 답을 써 보세요. AI가 모범 답과 출처 자료로만 채점해요. 모범 답은 한 번 제출한 뒤에 볼 수 있어요.</p>
+  <ol class="quiz-list">
+    {% for q in quiz %}
+    <li class="quiz-item" id="quiz-{{ q.id }}">
+      {% if q.concept %}<span class="todo-meta">관련 개념 · {{ q.concept }}</span>{% endif %}
+      <p class="quiz-question">{{ q.question }}</p>
+      {% if q.sources %}
+      <span class="sources">먼저 읽어 볼 자료:
+        {% for s in q.sources %}
+        <a class="source-chip {{ s.kind }}" href="{{ url_for('document_page', document_id=s.document_id) }}#p{{ s.page_number }}">{% if s.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
+        {% endfor %}
+      </span>
+      {% endif %}
+
+      {% if q.latest %}{% set a = q.latest %}
+      <div class="feedback {{ a.verdict }}">
+        <strong>{{ a.label }}</strong> <span class="todo-meta">{{ q.attempts|length }}번째 풀이 · {{ a.created_at }}</span>
+        <p class="evidence">내 답: {{ a.answer_text }}</p>
+        <div class="page-text">{{ a.feedback }}</div>
+        {% if a.missing_points %}
+        <p><strong>보완할 점</strong></p>
+        <ul>{% for m in a.missing_points %}<li>{{ m }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if a.hint and a.verdict != "correct" %}<p><strong>힌트</strong> {{ a.hint }}</p>{% endif %}
+        {% if a.review %}
+        <span class="sources">다시 읽어 볼 곳:
+          {% for c in a.review %}
+          <a class="source-chip {{ c.kind }}" href="{{ url_for('document_page', document_id=c.document_id) }}#p{{ c.page_number }}">[{{ c.id }}] {% if c.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
+          {% if c.weak %}<span class="badge-none">[{{ c.id }}] 출처 일치도 낮음</span>{% endif %}
+          {% endfor %}
+        </span>
+        {% elif not a.grounded %}<span class="badge-none">근거 자료 없이 모범 답으로만 채점</span>{% endif %}
+        <details><summary>모범 답 보기</summary>
+          <p>{{ q.answer_key }}</p>
+          {% if q.key_points %}<ul>{% for k in q.key_points %}<li>{{ k }}</li>{% endfor %}</ul>{% endif %}
+        </details>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('tutor_quiz_answer', document_id=document.id, quiz_item_id=q.id) }}" data-ai>
+        <label>{% if q.latest %}다시 풀기{% else %}내 답{% endif %}
+          <textarea class="input" name="answer" rows="3" maxlength="2000" required></textarea>
+        </label>
+        <button class="btn {% if q.latest and q.latest.verdict == 'correct' %}btn-secondary{% else %}btn-primary{% endif %}">제출하고 피드백 받기</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</section>
+
+<section class="card" id="chat">
+  <div class="card-head">
+    <h2>4. 추가 질문</h2>
+    {% if chat %}
+    <form method="post" action="{{ url_for('tutor_chat_clear', document_id=document.id) }}"
+          onsubmit="return confirm('이 과제의 대화 기록을 모두 지울까요?');">
+      <button class="btn btn-danger">대화 기록 지우기</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="muted">대화 기록은 본인만 볼 수 있어요.</p>
+  <div class="chat">
+    {% for m in chat %}
+    <div class="bubble {{ m.role }}">
+      <div class="page-text">{{ m.content }}</div>
+      {% if m.role == "assistant" %}
+        {% if m.cited %}
+        <span class="sources">
+          {% for c in m.cited %}
+          <a class="source-chip {{ c.kind }}" href="{{ url_for('document_page', document_id=c.document_id) }}#p{{ c.page_number }}">[{{ c.id }}] {% if c.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
+          {% if c.weak %}<span class="badge-none" title="답변 문장의 핵심 단어가 이 자료에 거의 없어요">[{{ c.id }}] 출처 일치도 낮음</span>{% endif %}
+          {% endfor %}
+        </span>
+        {% else %}<span class="badge-none">참고 자료 근거 없음</span>{% endif %}
+        {% if m.unsupported %}
+        <p class="evidence">자료에 근거가 없어 답하지 않은 부분: {{ m.unsupported|join(", ") }}</p>
+        {% endif %}
+        {% if m.retrieved %}
+        <details class="retrieved">
+          <summary>검색된 자료 보기 ({{ m.retrieved|length }}건)</summary>
+          {% if m.queries|length > 1 %}<p class="evidence">과제-개념 연결 검색어: {{ m.queries[1:]|join(" / ") }}</p>{% endif %}
+          <table>
+            <thead><tr><th>출처</th><th>문서 · 페이지</th><th>의미 점수</th><th>단어 일치</th><th>판정</th></tr></thead>
+            <tbody>
+              {% for r in m.retrieved %}
+              <tr>
+                <td>{{ r.id or "-" }}</td>
+                <td><a href="{{ url_for('document_page', document_id=r.document_id) }}#p{{ r.page_number }}">{% if r.kind == "lecture" %}강의{% else %}과제{% endif %} · {{ r.title }} {{ source_label(r.document_id, r.page_number) }}</a>
+                  <div class="evidence">{{ r.snippet }}</div></td>
+                <td>{{ r.score }}</td>
+                <td>{{ (r.lexical * 100)|round|int }}%</td>
+                <td>{% if not r.grounded %}제외{% elif r.id in m.cited|map(attribute='id')|list %}답변에 사용{% else %}AI에 전달{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        {% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ url_for('tutor_chat', document_id=document.id) }}" data-ai>
+    <label>질문
+      <textarea class="input" name="question" rows="3" maxlength="1000" required placeholder="예: 기획 의도에는 어떤 내용을 써야 하나요?"></textarea>
+    </label>
+    <button class="btn btn-primary">질문하기</button>
+  </form>
+</section>
+
+<script>
+  // AI 요청은 1분 가까이 걸릴 수 있어서, 보내는 동안 버튼을 잠가 두 번 보내지 않게 합니다.
+  document.querySelectorAll("form[data-ai]").forEach((form) => {
+    form.addEventListener("submit", () => {
+      document.querySelectorAll("form[data-ai] button").forEach((b) => { b.disabled = true; });
+      form.querySelector("button").textContent = "AI가 작성 중이에요…";
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div class="filters" role="group" aria-label="할 일 필터">
+      <button class="chip active" data-filter="all" aria-pressed="true">전체</button>
+      <button class="chip" data-filter="today" aria-pressed="false">오늘</button>
+      <button class="chip" data-filter="overdue" aria-pressed="false">기한 지남</button>
+      <button class="chip" data-filter="undated" aria-pressed="false">날짜 없음</button>
+    </div>
+    <button class="btn btn-primary" data-add>+ 새 할 일</button>
+  </div>
+  <div id="listOpen"></div>
+</section>
+{% endblock %}

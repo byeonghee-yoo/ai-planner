@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 과제 플래너 · 프로젝트 소개</title>
+  <meta name="description" content="과제 안내문과 강의 자료를 근거로 과제를 정리하고 학습을 돕는 Flask 웹 앱 프로젝트 소개 페이지">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">AI 과제 플래너</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">메뉴</button>
+      <nav id="site-nav" class="site-nav" aria-label="페이지 목차">
+        <a href="#purpose">목적</a>
+        <a href="#features">주요 기능</a>
+        <a href="#stack">기술 스택</a>
+        <a href="#architecture">아키텍처</a>
+        <a href="#roadmap">향후 계획</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow">대학생 과제·학습 도우미 · 개인 프로젝트</p>
+        <h1>올린 자료만 근거로 답하는<br>AI 과제 플래너</h1>
+        <p class="lead">과제 안내문과 강의 자료를 올리면, AI가 그 자료를 근거로 과제를 정리하고 학습 방향을 안내합니다. 할 일 관리와 수업 녹음 복습까지 한곳에서 다룹니다.</p>
+        <div class="status-box" role="note">
+          <strong>현재 상태</strong>
+          <ul>
+            <li>Flask 앱은 개발자 PC에서 <code>127.0.0.1:5000</code>으로만 실행됩니다. <b>온라인 배포된 서비스는 없습니다.</b></li>
+            <li>데이터베이스는 AWS RDS for PostgreSQL에 연결해 사용합니다.</li>
+            <li>업로드한 PDF·Word·녹음 파일은 PC의 로컬 폴더에 저장됩니다. <b>S3 저장은 아직 구현되지 않았습니다.</b></li>
+            <li>이 페이지는 정적인 소개 페이지이며, 앱이나 데이터베이스에 접속하지 않습니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="purpose" class="section">
+      <div class="wrap">
+        <h2>프로젝트 목적</h2>
+        <div class="grid three">
+          <article class="card">
+            <h3>과제 파악에 드는 시간</h3>
+            <p>과제 안내문을 읽고 목적, 요구사항, 제출물, 제약 조건을 정리하는 데 시간이 걸립니다.</p>
+          </article>
+          <article class="card">
+            <h3>근거 없는 AI 답변</h3>
+            <p>일반 챗봇은 수업 내용과 상관없는 설명을 지어내기 쉬워, 실제 강의 자료와 맞는지 확인하기 어렵습니다.</p>
+          </article>
+          <article class="card">
+            <h3>흩어진 학습 관리</h3>
+            <p>할 일과 기한 관리, 수업 녹음 복습이 서로 다른 곳에 흩어져 있습니다.</p>
+          </article>
+        </div>
+        <p class="note">접근 방식: 사용자가 올린 자료를 페이지(Word는 제목 기준 구역) 단위로 저장하고 검색(RAG)해서, AI 답변마다 근거 자료와 페이지 위치를 출처로 붙입니다. 근거를 찾지 못한 내용은 지어내지 않고 "근거 없음"으로 표시합니다. 과제를 대신 풀어 주지 않고, 출제 의도와 배경지식, 학습 순서를 안내하는 튜터 방식입니다.</p>
+      </div>
+    </section>
+
+    <section id="features" class="section alt">
+      <div class="wrap">
+        <h2>주요 기능</h2>
+        <p class="legend"><span class="badge done">구현됨</span> 코드에 들어 있는 기능 &nbsp; <span class="badge check">확인 필요</span> 구현됐지만 실제 환경 테스트가 끝나지 않은 기능</p>
+        <div class="grid two">
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>회원가입과 로그인</h3>
+            <p>비밀번호는 해시로만 저장하고, 모든 자료와 할 일은 로그인한 본인 것만 조회됩니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>할 일 관리와 대시보드</h3>
+            <p>과제별 할 일 추가, 예정일 지정, 완료 처리. 오늘 할 일과 기한이 지난 할 일을 한눈에 봅니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>과제·강의 자료 업로드</h3>
+            <p>PDF와 Word(.docx)에서 페이지(구역)별 텍스트를 추출해 저장하고, 검색용 조각과 벡터를 만듭니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>AI 과제 분석</h3>
+            <p>과제를 목적, 요구사항, 제출물, 제약 조건으로 정리하고 항목마다 근거 페이지와 원문 인용을 붙입니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>학습 가이드와 이해도 확인 문제</h3>
+            <p>출제 의도, 필요한 배경지식, 학습 순서, 서술형 문제를 만들고, 제출한 답을 채점해 빠진 포인트를 알려 줍니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>출처가 붙는 과제 질문 챗봇</h3>
+            <p>검색된 자료만 근거로 답하고 문장마다 <code>[P1]</code>, <code>[S1]</code> 형식의 출처를 붙입니다. AI가 보내지 않은 출처를 붙이면 서버에서 걸러냅니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge done">구현됨</span>
+            <h3>자료 검색</h3>
+            <p>의미 점수와 단어 일치 비율을 함께 보여 주고, 결과마다 문서 제목과 페이지 위치를 표시합니다.</p>
+          </article>
+          <article class="card feature">
+            <span class="badge check">확인 필요</span>
+            <h3>수업 녹음 복습</h3>
+            <p>녹음 파일을 텍스트로 변환하고(구간별 시간 포함) 요약과 복습 질문을 만든 뒤 내 강의 자료로 설명을 보강합니다. 실제 API 키와 실제 녹음으로는 아직 테스트하지 않았습니다.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="stack" class="section">
+      <div class="wrap">
+        <h2>기술 스택</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>구분</th><th>사용 기술</th></tr></thead>
+            <tbody>
+              <tr><td>웹 서버</td><td>Python, Flask (Jinja2 템플릿)</td></tr>
+              <tr><td>프런트엔드</td><td>HTML, CSS, 순수 JavaScript</td></tr>
+              <tr><td>데이터베이스</td><td>PostgreSQL (<code>psycopg</code> 3, ORM 없음), AWS RDS에 TLS 인증서 검증(<code>verify-full</code>)으로 연결</td></tr>
+              <tr><td>파일 저장</td><td>PC 로컬 폴더 (S3는 향후 계획)</td></tr>
+              <tr><td>문서 텍스트 추출</td><td><code>pdfplumber</code>, <code>pypdf</code>, <code>python-docx</code></td></tr>
+              <tr><td>임베딩·검색</td><td><code>fastembed</code> 다국어 임베딩 모델을 PC에서 실행, <code>numpy</code>로 유사도 계산</td></tr>
+              <tr><td>AI</td><td>OpenAI API (분석·가이드·챗봇·채점·요약, 음성 텍스트 변환)</td></tr>
+              <tr><td>설정</td><td><code>.env</code> 환경 변수 (<code>python-dotenv</code>). 키와 비밀번호는 코드에 넣지 않음</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section alt">
+      <div class="wrap">
+        <h2>현재 아키텍처</h2>
+        <p>Flask 앱은 개발자 PC에서 실행되고, 데이터베이스만 AWS RDS에 있습니다. 업로드 원본 파일은 PC 로컬 폴더에 저장되며, DB에는 파일 경로와 추출한 텍스트만 들어갑니다.</p>
+
+        <div class="arch" aria-label="현재 아키텍처 구성도">
+          <div class="arch-zone local">
+            <p class="zone-title">개발자 PC (로컬 실행)</p>
+            <div class="node">브라우저<small>화면, JavaScript API 호출</small></div>
+            <div class="arrow down">HTTP · 127.0.0.1:5000</div>
+            <div class="node main">Flask 앱<small>로그인 확인, 업로드, RAG, AI 튜터, 녹음 복습</small></div>
+            <div class="side-row">
+              <div class="node small">로컬 임베딩 모델<small>fastembed</small></div>
+              <div class="node small">로컬 파일 폴더<small>instance/uploads/</small></div>
+            </div>
+          </div>
+          <div class="arch-links">
+            <div class="link">TLS (verify-full)<br>TCP 5432 →</div>
+            <div class="link">HTTPS →</div>
+          </div>
+          <div class="arch-zone cloud">
+            <p class="zone-title">클라우드</p>
+            <div class="node">AWS RDS<br>PostgreSQL<small>계정, 과제, 할 일, 문서 텍스트, 검색 조각, 대화, 녹취록</small></div>
+            <div class="node">OpenAI API<small>분석·답변·채점·요약, 음성 변환</small></div>
+            <div class="node planned">Amazon S3<small>계획 · 아직 없음</small></div>
+          </div>
+        </div>
+
+        <h3>데이터 흐름</h3>
+        <div class="tabs" role="tablist" aria-label="데이터 흐름 선택">
+          <button role="tab" aria-selected="true" aria-controls="flow-doc" id="tab-doc">문서 업로드</button>
+          <button role="tab" aria-selected="false" aria-controls="flow-rag" id="tab-rag" tabindex="-1">질문·분석 (RAG)</button>
+          <button role="tab" aria-selected="false" aria-controls="flow-audio" id="tab-audio" tabindex="-1">수업 녹음</button>
+        </div>
+        <div class="tab-panels">
+          <ol id="flow-doc" role="tabpanel" aria-labelledby="tab-doc" class="flow">
+            <li>브라우저가 PDF·Word 파일을 Flask 앱으로 업로드합니다.</li>
+            <li>앱이 페이지(구역)별 텍스트를 추출합니다.</li>
+            <li>원본 파일은 PC의 <code>instance/uploads/&lt;사용자 id&gt;/</code>에 임의 이름으로 저장합니다.</li>
+            <li>문서 정보, 파일 상대 경로, 페이지별 텍스트를 RDS에 저장합니다. 저장이 실패하면 방금 저장한 파일을 지웁니다.</li>
+            <li>텍스트를 조각으로 나누고 PC에서 벡터를 계산해 RDS에 저장합니다.</li>
+          </ol>
+          <ol id="flow-rag" role="tabpanel" aria-labelledby="tab-rag" class="flow" hidden>
+            <li>브라우저가 과제 질문, 분석, 학습 가이드를 요청합니다.</li>
+            <li>앱이 RDS에서 로그인한 사용자 본인 문서의 조각과 벡터만 불러옵니다.</li>
+            <li>질문을 PC에서 벡터로 바꿔 의미 점수와 단어 일치로 근거 후보를 고릅니다.</li>
+            <li>근거 후보와 질문만 OpenAI API로 보냅니다. 근거가 없으면 AI를 호출하지 않습니다.</li>
+            <li>답변의 출처를 서버에서 다시 확인한 뒤, 결과를 RDS에 저장하고 화면에 출처와 함께 보여 줍니다.</li>
+          </ol>
+          <ol id="flow-audio" role="tabpanel" aria-labelledby="tab-audio" class="flow" hidden>
+            <li>외부 API 전송에 동의한 뒤 녹음 파일을 업로드합니다.</li>
+            <li>앱이 파일을 메모리로 읽어 OpenAI 음성 변환 API로 보냅니다.</li>
+            <li>변환에 성공하면 원본을 PC의 <code>instance/uploads/&lt;사용자 id&gt;/audio/</code>에 저장합니다.</li>
+            <li>녹취록, 구간별 시간, 파일 상대 경로를 RDS에 저장합니다.</li>
+            <li>요약과 강의 자료 보강을 단계별로 요청하고, 재생은 소유자 확인 후에만 허용합니다.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap" class="section">
+      <div class="wrap">
+        <h2>향후 계획</h2>
+        <p class="legend"><span class="badge plan">계획</span> 아직 구현되지 않은 항목입니다.</p>
+        <ul class="roadmap">
+          <li><span class="badge plan">계획</span><div><h3>업로드 파일을 Amazon S3에 저장</h3><p>비공개 버킷에 저장하고, DB에는 객체 키와 파일 정보만 둡니다. 소유자를 확인한 뒤 짧게 유효한 임시 서명 URL로만 접근하게 하고, 실패해도 다시 시도할 수 있는 삭제 흐름으로 만들 예정입니다.</p></div></li>
+          <li><span class="badge plan">계획</span><div><h3>Flask 앱 온라인 배포</h3><p>지금은 개발자 PC에서만 실행됩니다. 배포 방식과 보안 설정은 아직 정하지 않았습니다.</p></div></li>
+          <li><span class="badge plan">계획</span><div><h3>문장 단위 녹음 시간 정보</h3><p>현재는 음성 변환 API가 주는 구간 단위 시간만 표시합니다.</p></div></li>
+          <li><span class="badge plan">계획</span><div><h3>커뮤니티(자료 공유)와 캘린더</h3><p>DB에 공유용 항목만 준비되어 있고 화면과 기능은 없습니다.</p></div></li>
+          <li><span class="badge plan">계획</span><div><h3>과제 마감일 자동 추출, 스캔 PDF(OCR) 지원</h3><p>아직 구현되지 않았습니다.</p></div></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>AI 과제 플래너 프로젝트 소개 페이지 · 이 페이지는 정적 HTML이며 앱·데이터베이스에 접속하지 않습니다.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

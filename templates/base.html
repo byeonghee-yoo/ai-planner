@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} | AI 과제 플래너</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-page="{{ page }}">
+  <div class="overlay" id="overlay" hidden></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}">AI 과제 플래너</a>
+    <nav aria-label="주 메뉴">
+      {% for key, endpoint, label in [
+        ("dashboard", "dashboard", "대시보드"),
+        ("tutor", "tutor_page", "과제 튜터"),
+        ("library", "library_page", "자료실"),
+        ("search", "search_page", "자료 검색"),
+        ("lectures", "lectures_page", "수업 녹음 복습"),
+        ("todos", "todos_page", "내 할 일"),
+        ("completed", "completed_page", "완료한 할 일"),
+        ("settings", "settings_page", "설정"),
+      ] %}
+      <a href="{{ url_for(endpoint) }}" class="nav-link{% if page == key %} active{% endif %}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-ghost menu-btn" id="menuBtn" aria-label="메뉴 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <h1>{{ title }}</h1>
+      <div class="profile">
+        <span class="avatar" aria-hidden="true">{{ g.user.username[0]|upper }}</span>
+        <span class="profile-text">{{ g.user.username }}</span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <button class="btn btn-ghost">로그아웃</button>
+        </form>
+      </div>
+    </header>
+    <main class="content">
+      <div class="alert" id="alert" role="alert" hidden></div>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <dialog id="addDialog" class="dialog" aria-labelledby="addTitle">
+    <form id="addForm" novalidate>
+      <h2 id="addTitle">새 할 일 추가</h2>
+      <label>할 일
+        <input class="input" name="title" maxlength="200" autocomplete="off">
+      </label>
+      <label>과제
+        <select class="input" name="assignment"></select>
+      </label>
+      <label id="newAssignmentRow" hidden>새 과제 이름
+        <input class="input" name="new_assignment_title" maxlength="200" autocomplete="off">
+      </label>
+      <label>예정일 <span class="muted">(선택)</span>
+        <input class="input" name="planned_date" type="date">
+      </label>
+      <p class="form-error" id="formError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="cancelAdd">취소</button>
+        <button type="submit" class="btn btn-primary">추가</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

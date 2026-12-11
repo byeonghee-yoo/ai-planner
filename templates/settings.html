@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><h2>저장된 데이터</h2></div>
+  <dl class="info">
+    <div><dt>과제</dt><dd id="countAssignments">-</dd></div>
+    <div><dt>할 일</dt><dd id="countTodos">-</dd></div>
+  </dl>
+</section>
+<section class="card">
+  <div class="card-head"><h2>계정</h2></div>
+  <p class="muted"><strong>{{ g.user.username }}</strong> 계정으로 로그인했습니다. 데이터는 이 PC의 데이터베이스에 저장됩니다.</p>
+</section>
+{% endblock %}

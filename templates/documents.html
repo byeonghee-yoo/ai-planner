@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><h2>{{ info.upload_heading }}</h2></div>
+  <p class="muted">{{ info.help_text }}</p>
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('upload_document', source_type=source_type) }}" enctype="multipart/form-data">
+    <label>제목 <span class="muted">(비우면 파일 이름을 써요)</span>
+      <input class="input" name="title" maxlength="200" value="{{ form_title }}" autocomplete="off">
+    </label>
+    <label>PDF 또는 Word(.docx) 파일 <span class="muted">(20MB, PDF는 300페이지까지)</span>
+      <input class="input" type="file" name="file" accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" required>
+    </label>
+    <button class="btn btn-primary">올리기</button>
+  </form>
+</section>
+<section class="card">
+  <div class="card-head"><h2>{{ info.list_heading }}</h2></div>
+  {% if documents %}
+  <ul class="doc-list">
+    {% for d in documents %}
+    <li>
+      {% if source_type == "assignment" %}
+      <a href="{{ url_for('tutor_detail', document_id=d.id) }}">{{ d.title }}</a>
+      <a class="todo-meta-link" href="{{ url_for('document_page', document_id=d.id) }}">원문</a>
+      {% else %}
+      <a href="{{ url_for('document_page', document_id=d.id) }}">{{ d.title }}</a>
+      {% endif %}
+      <span class="todo-meta">{{ d.filename }} · {{ d.page_count }}{% if is_word(d) %}개 구역{% else %}페이지{% endif %} · {{ d.created_at }} · {% if d.chunk_count %}검색 준비 완료{% else %}<span class="danger">검색 처리 안 됨</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty"><strong>{{ info.empty }}</strong><span>위에서 PDF나 Word 파일을 올려 보세요.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

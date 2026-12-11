@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+{% for message in get_flashed_messages() %}<p class="alert alert-info" role="status">{{ message }}</p>{% endfor %}
+<section class="card">
+  <div class="card-head"><h2>수업 녹음 올리기</h2></div>
+  <p class="muted">녹음 허가를 받은 수업 녹음 파일을 올리면 녹취록으로 바꾸고, 전체 요약·핵심 개념·예시·복습 질문을 만든 뒤
+    내가 올린 강의 자료에서 관련 내용을 찾아 설명을 보강해요. 녹음과 녹취록은 나만 볼 수 있어요.</p>
+  {% if not with_times %}
+  <p class="alert" role="note">지금 음성 변환 모델({{ model }})은 시간 정보(타임스탬프)를 주지 않아요.
+    녹취록과 요약은 만들 수 있지만, 요약 항목을 눌러 해당 시점으로 이동하는 기능은 쓸 수 없어요.</p>
+  {% endif %}
+  <form id="lectureForm" novalidate
+        data-extensions="{{ extensions|join(',') }}" data-max-bytes="{{ max_bytes }}">
+    <fieldset id="lectureFieldset" class="plain-fieldset">
+      <label>제목 <span class="muted">(비우면 파일 이름을 써요)</span>
+        <input class="input" name="title" maxlength="200" autocomplete="off">
+      </label>
+      <label>녹음 파일 <span class="muted">({{ extensions|join(', ') }} · {{ max_mb }}MB 이하)</span>
+        <input class="input" type="file" name="file" accept="{% for e in extensions %}.{{ e }}{% if not loop.last %},{% endif %}{% endfor %}">
+      </label>
+      <div class="consent-box">
+        <strong>외부 AI 처리 안내</strong>
+        <p>올린 녹음 파일은 음성 변환을 위해 <b>외부 AI API(OpenAI)</b>로 전송되어 처리되고, 만들어진 녹취록도 요약을 위해 같은 API로 전송돼요.
+          원본 녹음과 녹취록·요약은 이 PC의 서버에 내 계정 전용으로 저장되며, 노트를 삭제하면 함께 지워져요.</p>
+        <label class="consent-check"><input type="checkbox" name="consent" value="yes">
+          위 내용을 확인했고, 녹음 허가를 받은 파일을 외부 AI API로 보내는 데 동의해요.</label>
+      </div>
+      <button class="btn btn-primary">녹취록과 요약 만들기</button>
+    </fieldset>
+  </form>
+  <div class="progress-box" id="lectureStatus" role="status" aria-live="polite" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="lectureStatusText"></span>
+  </div>
+  <p class="alert" id="lectureError" role="alert" hidden></p>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>내 수업 노트</h2></div>
+  {% if notes %}
+  <ul class="doc-list">
+    {% for n in notes %}
+    <li>
+      <a href="{{ url_for('lecture_detail', note_id=n.id) }}">{{ n.title }}</a>
+      <span class="todo-meta">{{ n.filename }}{% if n.duration %} · {{ (n.duration // 60)|int }}분 {{ (n.duration % 60)|int }}초{% endif %}
+        · 녹취록 {{ "{:,}".format(n.transcript_length) }}자 · {{ n.created_at }} ·
+        {% if n.has_summary %}요약 완료{% else %}<span class="danger">요약 없음</span>{% endif %}
+        {% if not n.has_audio %} · 원본 녹음 삭제됨{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty"><strong>아직 만든 수업 노트가 없어요</strong><span>위에서 수업 녹음 파일을 올려 보세요.</span></div>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', filename='lectures.js') }}" defer></script>
+{% endblock %}

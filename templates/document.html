@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+{% for message in get_flashed_messages() %}<p class="alert" role="alert">{{ message }}</p>{% endfor %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{ document.title }}</h2>
+      <span class="todo-meta">{{ document.filename }} · {{ document.page_count }}{% if is_word(document) %}개 구역{% else %}페이지{% endif %} · {{ document.created_at }}</span>
+    </div>
+    <form method="post" action="{{ url_for('delete_document', document_id=document.id) }}"
+          onsubmit="return confirm('이 문서를 삭제할까요? 저장된 텍스트와 검색 자료도 함께 지워져요.');">
+      <button class="btn btn-danger">문서 삭제</button>
+    </form>
+  </div>
+  <p class="muted">
+    {% if document.source_type == "assignment" %}과제 파일{% else %}강의 자료{% endif %}에서 추출한 {% if is_word(document) %}제목·문단 구역별{% else %}페이지별{% endif %} 텍스트예요.
+    <a href="{{ url_for(back_endpoint) }}">목록으로</a>
+    {% if document.source_type == "assignment" %} · <a href="{{ url_for('tutor_detail', document_id=document.id) }}">AI 튜터 열기</a>{% endif %}
+  </p>
+  <div class="index-status">
+    {% if document.chunk_count %}
+    <span>검색 준비 완료 · 조각 {{ document.chunk_count }}개</span>
+    {% else %}
+    <span class="danger">아직 검색용으로 처리되지 않았어요.</span>
+    {% endif %}
+    <form method="post" action="{{ url_for('index_document', document_id=document.id) }}">
+      <button class="btn btn-secondary">{% if document.chunk_count %}텍스트 다시 추출 후 처리{% else %}검색용으로 처리{% endif %}</button>
+    </form>
+  </div>
+</section>
+<section class="card">
+  {% for p in document.pages %}
+  <div class="page-block" id="p{{ p.page_number }}">
+    <span class="page-label">{{ p.label or "p." ~ p.page_number }}</span>
+    {% if p.text %}<div class="page-text">{{ p.text }}</div>{% else %}<p class="muted">이 {% if p.label %}구역{% else %}페이지{% endif %}에서는 글자를 찾지 못했어요.</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

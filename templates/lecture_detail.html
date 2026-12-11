@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% macro times(item) -%}
+  {% for t in item.times or [] %}<button type="button" class="time-chip" data-seek="{{ t.start }}" title="이 구간부터 재생">▶ {{ t.label }}</button>{% endfor %}
+{%- endmacro %}
+{% block content %}
+{% for message in get_flashed_messages() %}<p class="alert alert-info" role="status">{{ message }}</p>{% endfor %}
+<section class="card" id="lectureDetail" data-note-id="{{ note.id }}">
+  <div class="card-head">
+    <div>
+      <h2>{{ note.title }}</h2>
+      <span class="todo-meta">{{ note.filename }}{% if note.duration %} · {{ fmt_time(note.duration) }}{% endif %}
+        · {{ note.created_at }}{% if note.transcribe_model %} · 변환 모델 {{ note.transcribe_model }}{% endif %}</span>
+    </div>
+    <form method="post" action="{{ url_for('delete_lecture', note_id=note.id) }}"
+          onsubmit="return confirm('이 노트를 삭제할까요? 원본 녹음 파일과 녹취록·요약이 모두 영구 삭제돼요.');">
+      <button class="btn btn-danger">노트 전체 삭제</button>
+    </form>
+  </div>
+  {% if note.stored_path %}
+  <audio id="player" class="player" controls preload="metadata" src="{{ url_for('lecture_audio_file', note_id=note.id) }}"></audio>
+  <form method="post" action="{{ url_for('delete_lecture_audio', note_id=note.id) }}" class="inline-form"
+        onsubmit="return confirm('원본 녹음 파일만 삭제할까요? 녹취록과 요약은 남아요.');">
+    <button class="btn btn-ghost small-btn">원본 녹음만 삭제</button>
+  </form>
+  {% else %}
+  <p class="muted">원본 녹음 파일은 삭제되어 재생할 수 없어요.</p>
+  {% endif %}
+  {% if not note.segments %}
+  <p class="alert" role="note">이 녹취록에는 시간 정보가 없어요. 사용한 음성 변환 모델이 구간 타임스탬프를 주지 않아,
+    시간을 임의로 만들지 않고 구간 이동 기능을 끄고 보여줘요.</p>
+  {% endif %}
+  <p class="muted"><a href="{{ url_for('lectures_page') }}">목록으로</a></p>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>수업 요약</h2>
+    <button class="btn btn-secondary" id="retrySummary" type="button">{% if summary %}요약 다시 만들기{% else %}요약 만들기{% endif %}</button>
+  </div>
+  <div class="progress-box" id="lectureStatus" role="status" aria-live="polite" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="lectureStatusText"></span>
+  </div>
+  <p class="alert" id="lectureError" role="alert" hidden></p>
+  {% if summary and summary.key_concepts is defined %}
+  <div class="lecture-summary">
+    {% if summary.has_timestamps %}<p class="muted">▶ 시간 표시를 누르면 녹음이 그 시점부터 재생돼요.</p>{% endif %}
+    <h3>전체 요약</h3>
+    <p>{{ summary.overall_summary.text }} {{ times(summary.overall_summary) }}</p>
+    <h3>핵심 개념</h3>
+    <ul>{% for c in summary.key_concepts %}<li><b>{{ c.name }}</b> — {{ c.explanation }} {{ times(c) }}</li>{% endfor %}</ul>
+    <h3>예시</h3>
+    {% if summary.examples %}
+    <ul>{% for e in summary.examples %}<li>{{ e.description }} {{ times(e) }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">수업에서 든 예시를 찾지 못했어요.</p>{% endif %}
+    <h3>복습 질문</h3>
+    <ol>{% for q in summary.review_questions %}<li>{{ q.question }} {{ times(q) }}</li>{% endfor %}</ol>
+
+    <h3>강의 자료로 보강한 설명</h3>
+    {% if summary.material_status == "ok" %}
+    <ul class="material-notes">
+      {% for m in summary.material_notes %}
+      <li><b>{{ m.concept }}</b> — {{ m.explanation }}
+        <span class="todo-meta">참고: {% for s in m.sources %}<a href="{{ url_for('document_page', document_id=s.document_id) }}">{{ s.title }} ({{ s.location }})</a>{% if not loop.last %}, {% endif %}{% endfor %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif summary.material_status == "none" %}
+    <p class="muted">자료실에 올린 내 강의 자료에서 관련 내용을 찾지 못했어요.</p>
+    {% elif summary.material_status == "unavailable" %}
+    <p class="muted">강의 자료 검색을 쓸 수 없어 보강하지 못했어요. {{ summary.material_message }}</p>
+    {% else %}
+    <p class="muted">아직 강의 자료로 보강하지 않았어요.</p>
+    {% endif %}
+    <button class="btn btn-secondary" id="retryEnrich" type="button">강의 자료로 다시 보강</button>
+  </div>
+  {% elif summary %}
+  <p class="muted">이전 형식으로 만든 요약이에요. ‘요약 다시 만들기’를 누르면 핵심 개념·예시와 시간 구간이 연결된 요약으로 바뀌어요.</p>
+  {% else %}
+  <p class="muted">아직 요약이 없어요. ‘요약 만들기’를 눌러 주세요.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>녹취록</h2></div>
+  {% if note.segments %}
+  <ol class="segments" id="segments">
+    {% for s in note.segments %}
+    <li data-start="{{ s.start }}" data-end="{{ s.end }}">
+      <button type="button" class="time-chip" data-seek="{{ s.start }}">{{ fmt_time(s.start) }}</button>
+      <span>{{ s.text }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="page-text transcript">{{ note.transcript }}</div>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', filename='lectures.js') }}" defer></script>
+{% endblock %}

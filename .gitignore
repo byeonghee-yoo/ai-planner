@@ -1,0 +1,73 @@
+# ============================================================
+# AI 과제 플래너 .gitignore
+# 비밀정보, 로컬 데이터, 업로드 파일, 가상환경, 캐시는 Git에 올리지 않습니다.
+# ============================================================
+
+# --- 비밀정보: 환경 변수 파일 (예시 파일 .env.example만 올림) ---
+.env
+.env.*
+*.env
+!.env.example
+
+# --- 비밀정보: 인증서·키·클라우드 자격 증명 ---
+*.pem
+*.key
+*.p12
+*.pfx
+.aws/
+credentials
+credentials.*
+*secret*.json
+
+# --- 로컬 데이터: DB, 업로드 파일, 녹음, 임베딩 모델 캐시, 백업 (모두 instance/ 아래) ---
+instance/
+uploads/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak
+*.dump
+*.backup
+
+# --- 음성·녹음 파일과 임시 파일 (소개 페이지 docs/ 등에서 쓰지 않음) ---
+*.flac
+*.m4a
+*.mp3
+*.mp4
+*.mpeg
+*.mpga
+*.ogg
+*.wav
+*.webm
+*.tmp
+*.temp
+tmp/
+temp/
+
+# --- Python 가상환경 ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Python 캐시·빌드 산출물 ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+
+# --- 로그 ---
+*.log
+
+# --- 편집기·운영체제 파일 ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
