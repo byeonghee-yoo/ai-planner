@@ -2,14 +2,14 @@
 {% block content %}
 <section class="card">
   <div class="card-head"><h2>자료 검색 테스트</h2></div>
-  <p class="muted">AI 답변 없이, 질문과 가장 가까운 자료 조각을 문서명과 위치(PDF는 페이지, Word는 제목·문단)로 보여줘요. 다음 단계의 AI 튜터는 이 검색 결과만 근거로 답해요.</p>
+  <p class="muted">AI 답변 없이, 질문과 가장 가까운 자료 조각을 문서명과 위치(PDF는 페이지, Word는 제목·문단, 수업 녹취록은 녹음 구간 시각)로 보여줘요. 다음 단계의 AI 튜터는 이 검색 결과만 근거로 답해요.</p>
   <form method="get" action="{{ url_for('search_page') }}">
     <label>검색할 질문이나 개념
       <input class="input" name="q" value="{{ query }}" maxlength="500" autocomplete="off" required>
     </label>
     <label>검색 범위
       <select class="input" name="scope">
-        <option value="lecture"{% if scope == "lecture" %} selected{% endif %}>강의 자료 (개념 검색)</option>
+        <option value="lecture"{% if scope == "lecture" %} selected{% endif %}>강의 자료·수업 녹취록 (개념 검색)</option>
         <option value="assignment"{% if scope == "assignment" %} selected{% endif %}>내 과제 파일 (요구사항 확인)</option>
       </select>
     </label>
@@ -30,7 +30,7 @@
       {% for r in results %}
       <li class="result{% if not r.grounded %} weak{% endif %}">
         <div class="result-head">
-          <a href="{{ url_for('document_page', document_id=r.document_id) }}#p{{ r.page_number }}">{{ r.title }} · {{ source_label(r.document_id, r.page_number) }}</a>
+          <a href="{{ source_href(r.document_id, r.page_number) }}">{% if r.lecture_note_id %}<span class="type-badge transcript">수업 녹취록</span>{% endif %}{{ r.title }} · {{ source_label(r.document_id, r.page_number) }}</a>
           <span class="score">의미 점수 {{ r.score }} · 단어 일치 {{ (r.lexical * 100)|round|int }}%{% if not r.grounded %} · 근거 약함{% endif %}</span>
         </div>
         <p class="page-text">{{ r.text }}</p>

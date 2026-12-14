@@ -6,6 +6,7 @@
     python app.py
 """
 
+import hashlib
 import os
 import re
 import secrets
@@ -164,14 +165,15 @@ def dashboard():
     return render_template("dashboard.html", page="dashboard", title="대시보드")
 
 
+# 할 일과 완료한 일은 대시보드로 합쳤습니다. 예전 주소(즐겨찾기 등)는 대시보드로 보냅니다.
 @app.get("/todos")
 def todos_page():
-    return render_template("todos.html", page="todos", title="내 할 일")
+    return redirect(url_for("dashboard"))
 
 
 @app.get("/completed")
 def completed_page():
-    return render_template("completed.html", page="completed", title="완료한 할 일")
+    return redirect(url_for("dashboard", status="done"))
 
 
 @app.get("/settings")
@@ -190,7 +192,7 @@ DOCUMENT_PAGES = {
         "page": "tutor", "endpoint": "tutor_page", "title": "과제 튜터",
         "upload_heading": "과제 파일 올리기", "list_heading": "내 과제 파일",
         "help_text": "과제 요구사항이 담긴 PDF나 Word(.docx) 파일을 올리면 페이지(Word는 제목·문단)별 텍스트를 저장하고, "
-                     "할 일 화면에서 고를 수 있는 과제도 함께 만들어요. 올린 파일은 본인만 볼 수 있어요.",
+                     "대시보드 일정에 과제를 자동으로 추가해요. 올린 파일은 본인만 볼 수 있어요.",
         "empty": "아직 올린 과제 파일이 없어요",
     },
     "lecture": {
@@ -208,11 +210,22 @@ def _upload_dir():
     return os.path.join(db.INSTANCE_DIR, "uploads")
 
 
-def _documents_page(source_type, error=None, form_title="", status=200):
+def _parse_date(value):
+    """'YYYY-MM-DD' 날짜를 확인해 돌려줍니다. 비어 있으면 None, 형식이 틀리면 ValueError입니다."""
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except TypeError:
+        raise ValueError("날짜 형식이 아닙니다.") from None
+
+
+def _documents_page(source_type, error=None, form_title="", status=200, form_due_date=""):
     info = DOCUMENT_PAGES[source_type]
     documents = db.list_documents(g.user["id"], source_type, _path())
     html = render_template("documents.html", page=info["page"], title=info["title"], info=info,
-                           source_type=source_type, documents=documents, error=error, form_title=form_title)
+                           source_type=source_type, documents=documents, error=error, form_title=form_title,
+                           form_due_date=form_due_date)
     return html, status
 
 
@@ -233,22 +246,38 @@ def upload_document(source_type):
     if (request.content_length or 0) > DOCUMENT_MAX_BYTES:
         return _documents_page(source_type, "파일이 너무 커요. 20MB 이하 PDF나 Word(.docx) 파일만 올릴 수 있어요.", status=413)
     title = request.form.get("title", "").strip()
+    due_input = request.form.get("due_date", "").strip() if source_type == "assignment" else ""
     file = request.files.get("file")
+    try:
+        due_date = _parse_date(due_input)
+    except ValueError:
+        return _documents_page(source_type, "마감기한은 YYYY-MM-DD 형식의 날짜여야 해요.", title, 400)
     if file is None or not file.filename:
-        return _documents_page(source_type, "PDF 또는 Word(.docx) 파일을 선택해 주세요.", title, 400)
+        return _documents_page(source_type, "PDF 또는 Word(.docx) 파일을 선택해 주세요.", title, 400, due_input)
     if len(title) > 200:
-        return _documents_page(source_type, "제목은 200자까지 입력할 수 있어요.", title, 400)
+        return _documents_page(source_type, "제목은 200자까지 입력할 수 있어요.", title, 400, due_input)
     # 확장자와 파일 앞부분으로 형식을 확인한 뒤, 형식에 맞게 텍스트를 뽑습니다.
     try:
         kind = document_text.file_kind(file.filename, file.stream.read(8))
         file.stream.seek(0)
         pages, labels = document_text.extract(file.stream, kind)
     except ValueError as error:
-        return _documents_page(source_type, str(error), title, 400)
+        return _documents_page(source_type, str(error), title, 400, due_input)
 
     # 원래 파일 이름은 표시용으로만 쓰고, 저장 파일 이름은 임의로 만듭니다.
     filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:200] or f"document.{kind}"
     title = title or os.path.splitext(filename)[0] or "제목 없음"
+
+    # 같은 파일을 같은 제목으로 다시 올리면(업로드 재시도 포함) 새로 저장하지 않고 이미 있는 과제로 보냅니다.
+    # 제목이 다르면 같은 파일이라도 다른 과제로 저장합니다.
+    content_hash = None
+    if source_type == "assignment":
+        file.stream.seek(0)
+        content_hash = hashlib.sha256(file.stream.read()).hexdigest()
+        existing_id = _same_assignment_file(content_hash, title)
+        if existing_id is not None:
+            return _already_uploaded(existing_id, due_date)
+
     stored_path = f"{g.user['id']}/{uuid.uuid4().hex}.{kind}"
     full_path = os.path.join(_upload_dir(), stored_path)
     os.makedirs(os.path.dirname(full_path), exist_ok=True)
@@ -256,12 +285,49 @@ def upload_document(source_type):
     file.save(full_path)
     try:
         document_id = db.add_document(g.user["id"], source_type, title, filename, stored_path, pages, _path(),
-                                      labels=labels)
+                                      labels=labels, due_date=due_date, content_hash=content_hash)
     except Exception:
         os.remove(full_path)
         raise
+    if document_id is None:  # 같은 요청이 거의 동시에 두 번 온 경우: 먼저 저장된 과제를 씁니다.
+        os.remove(full_path)
+        existing_id = _same_assignment_file(content_hash, title)
+        if existing_id is None:
+            abort(409)
+        return _already_uploaded(existing_id, due_date)
     _index_or_flash(document_id)
     return redirect(url_for("document_page", document_id=document_id))
+
+
+def _same_assignment_file(content_hash, title):
+    """파일 내용과 제목이 같은 과제를 이미 올렸으면 그 문서 id를, 아니면 None을 돌려줍니다."""
+    for document in db.list_assignment_files(g.user["id"], _path()):
+        if document["title"] != title:
+            continue
+        saved_hash = document["content_hash"]
+        if saved_hash is None and document["stored_path"]:
+            # 해시를 저장하기 전에 올린 과제는 보관 중인 원본 파일로 비교합니다.
+            try:
+                with open(os.path.join(_upload_dir(), document["stored_path"]), "rb") as file:
+                    saved_hash = hashlib.sha256(file.read()).hexdigest()
+            except OSError:
+                continue
+        if saved_hash == content_hash:
+            return document["id"]
+    return None
+
+
+def _already_uploaded(document_id, due_date):
+    """이미 올린 과제 화면으로 보냅니다. 그 과제에 마감기한이 없을 때만 이번에 입력한 날짜를 저장합니다."""
+    assignment = db.get_assignment_by_document(document_id, g.user["id"], _path())
+    message = "같은 파일과 제목의 과제가 이미 있어서 기존 과제를 열었어요. 다른 과제라면 제목을 다르게 입력해 다시 올려 주세요."
+    if assignment and due_date and not assignment["due_date"]:
+        db.set_assignment_due_date(assignment["id"], due_date, g.user["id"], _path())
+        message += " 입력한 마감기한은 저장했어요."
+    elif assignment and due_date and due_date != assignment["due_date"]:
+        message += " 마감기한은 바꾸지 않았어요. 아래에서 바꿀 수 있어요."
+    flash(message)
+    return redirect(url_for("tutor_detail", document_id=document_id))
 
 
 def _index_or_flash(document_id):
@@ -270,9 +336,10 @@ def _index_or_flash(document_id):
         count = rag.index_document(document_id, g.user["id"], _path())
     except embeddings.EmbeddingUnavailable as error:
         flash(f"문서는 저장했지만 검색용 처리는 못 했어요. {error}")
-        return
+        return False
     if count == 0:
         flash("문서에서 검색할 글자를 찾지 못했어요.")
+    return count > 0
 
 
 @app.post("/documents/<int:document_id>/index")
@@ -280,6 +347,18 @@ def index_document(document_id):
     document = db.get_document(document_id, g.user["id"], _path())
     if document is None:
         abort(404)
+    if document.get("lecture_note_id"):
+        # 수업 녹취록: 음성 인식을 다시 하지 않고, 저장된 녹취록 구간과 요약으로 페이지를 다시 만들어 처리합니다.
+        note = _lecture_or_404(document["lecture_note_id"])
+        pages, labels, times = lecture_audio.transcript_pages(note)
+        db.replace_pages(document_id, pages, _path(), labels=labels, times=times)
+        _index_or_flash(document_id)
+        return redirect(url_for("document_page", document_id=document_id))
+    if not document.get("stored_path"):
+        # 원본 파일 경로가 없는 문서(예외 상황 대비): 저장된 텍스트로만 다시 처리합니다.
+        flash("원본 파일이 없어서, 저장된 텍스트로 검색용 처리를 했어요.")
+        _index_or_flash(document_id)
+        return redirect(url_for("document_page", document_id=document_id))
     # 추출 방식이 좋아졌을 수 있으므로, 저장해 둔 원본 파일(PDF, Word)에서 텍스트를 다시 뽑은 뒤 처리합니다.
     try:
         with open(os.path.join(_upload_dir(), document["stored_path"]), "rb") as file:
@@ -320,16 +399,49 @@ def upload_too_large(_error):
     return "파일이 너무 커요. 20MB 이하만 올릴 수 있어요.", 413
 
 
+def _source_info(document_id):
+    """출처 표시용 문서 정보. 한 화면에서 같은 문서를 여러 번 표시하므로 요청마다 문서별로 한 번만 DB에서 읽습니다.
+
+    로그인한 사용자 본인의 문서만 읽고, 없거나 삭제된 문서는 None입니다.
+    """
+    cache = g.setdefault("source_info", {})
+    if document_id not in cache:
+        cache[document_id] = db.get_source_info(document_id, g.user["id"], _path()) if g.get("user") else None
+    return cache[document_id]
+
+
 @app.template_global()
 def source_label(document_id, page_number):
-    """출처 위치 표시. PDF는 "p.3", Word는 "1. 개요 > 1.2 제출물"이나 "문단 3–10"처럼 보여줍니다.
+    """출처 위치 표시. PDF는 "p.3", Word는 "1. 개요 > 1.2 제출물"이나 "문단 3–10",
+    수업 녹취록은 "03:12~05:40"처럼 보여줍니다. 삭제된 자료는 그렇다고 표시합니다."""
+    info = _source_info(document_id)
+    if info is None:
+        return f"p.{page_number} (삭제된 자료)"
+    page = info["pages"].get(page_number) or {}
+    return page.get("label") or f"p.{page_number}"
 
-    한 화면에서 같은 문서를 여러 번 표시하므로 요청마다 문서별로 한 번만 DB에서 읽습니다.
-    """
-    cache = g.setdefault("source_labels", {})
-    if document_id not in cache:
-        cache[document_id] = db.get_page_labels(document_id, g.user["id"], _path()) if g.get("user") else {}
-    return cache[document_id].get(page_number) or f"p.{page_number}"
+
+@app.template_global()
+def source_href(document_id, page_number):
+    """출처 링크. 수업 녹취록은 수업 녹음 상세 페이지의 해당 재생 구간(?t=초)으로, 나머지는 문서의 해당 페이지로 갑니다."""
+    info = _source_info(document_id)
+    if info and info["lecture_note_id"]:
+        page = info["pages"].get(page_number) or {}
+        start = page.get("start_sec")
+        if start is not None:
+            return url_for("lecture_detail", note_id=info["lecture_note_id"], t=f"{start:g}") + "#transcript"
+        anchor = "#summary" if page.get("label") == lecture_audio.SUMMARY_LABEL else "#transcript"
+        return url_for("lecture_detail", note_id=info["lecture_note_id"]) + anchor
+    return url_for("document_page", document_id=document_id) + f"#p{page_number}"
+
+
+@app.template_global()
+def source_kind(document_id, kind):
+    """출처 종류 이름: 과제 / 강의 자료 / 수업 녹취록."""
+    if kind != "lecture":
+        return "과제"
+    info = _source_info(document_id)
+    return "수업 녹취록" if info and info["lecture_note_id"] else "강의 자료"
 
 
 @app.template_global()
@@ -353,10 +465,14 @@ def delete_document(document_id):
     document = db.delete_document(document_id, g.user["id"], _path())
     if document is None:
         abort(404)
-    try:
-        os.remove(os.path.join(_upload_dir(), document["stored_path"]))
-    except FileNotFoundError:
-        pass
+    if document.get("lecture_note_id"):
+        # 녹취록 자료는 원본 파일이 없습니다. 수업 녹음과 복습 노트(lecture_notes)는 그대로 둡니다.
+        flash("녹취록을 자료실에서 삭제했어요. 수업 녹음과 복습 노트는 그대로 남아 있어요.")
+    elif document.get("stored_path"):
+        try:
+            os.remove(os.path.join(_upload_dir(), document["stored_path"]))
+        except FileNotFoundError:
+            pass
     return redirect(url_for(DOCUMENT_PAGES[document["source_type"]]["endpoint"]))
 
 
@@ -364,9 +480,10 @@ def delete_document(document_id):
 # 수업 녹음 복습: 녹음 파일 → 타임스탬프 녹취록 → 구간이 연결된 요약 → 내 강의 자료(RAG)로 보강
 # - 원본 오디오는 instance/uploads/<사용자 id>/audio/ 에 저장합니다(static이 아니라 주소로 바로 열리지 않음).
 #   재생은 /lectures/<id>/audio 경로가 로그인한 소유자인지 확인한 뒤에만 보내 줍니다.
-# - 녹취록과 요약은 lecture_notes 표에 사용자별로 저장하며, RAG 검색 조각(chunks)에는 넣지 않습니다.
-#   그래서 커뮤니티나 다른 사용자의 검색에 들어가지 않습니다.
-# - 삭제하면 DB의 녹취록·요약과 디스크의 원본 오디오를 함께 지웁니다.
+# - 녹취록과 요약은 lecture_notes 표에 사용자별로 저장합니다. 사용자가 '자료실에 등록'을 누른 경우에만
+#   녹취록을 본인의 강의 자료 문서(documents.lecture_note_id)로 만들어 RAG 검색 조각(chunks)에 넣습니다.
+#   검색은 항상 본인 문서 안에서만 하므로 커뮤니티나 다른 사용자의 검색에 들어가지 않습니다.
+# - 노트를 삭제하면 DB의 녹취록·요약, 자료실에 등록한 녹취록 자료(CASCADE)와 디스크의 원본 오디오를 함께 지웁니다.
 # ---------------------------------------------------------------------------
 
 def _lecture_or_404(note_id):
@@ -400,7 +517,29 @@ def lectures_page():
 def lecture_detail(note_id):
     note = _lecture_or_404(note_id)
     return render_template("lecture_detail.html", page="lectures", title="수업 녹음 복습", note=note,
-                           summary=lecture_audio.load_json(note.get("summary_json")), fmt_time=lecture_audio.fmt_time)
+                           summary=lecture_audio.load_json(note.get("summary_json")), fmt_time=lecture_audio.fmt_time,
+                           library_doc=db.get_transcript_document(note_id, g.user["id"], _path()))
+
+
+@app.post("/lectures/<int:note_id>/library")
+def register_lecture_transcript(note_id):
+    """저장된 녹취록을 자료실(강의 자료)에 등록하고 검색용으로 처리합니다. 음성 인식은 다시 하지 않습니다."""
+    note = _lecture_or_404(note_id)
+    if db.get_transcript_document(note_id, g.user["id"], _path()):
+        flash("이미 자료실에 등록된 녹취록이에요.")
+        return redirect(url_for("lecture_detail", note_id=note_id))
+    pages, labels, times = lecture_audio.transcript_pages(note)
+    if not any(p.strip() for p in pages):
+        flash("녹취록에 등록할 글자가 없어요.")
+        return redirect(url_for("lecture_detail", note_id=note_id))
+    document_id = db.add_transcript_document(g.user["id"], note_id, note["title"], note["filename"],
+                                             pages, labels, times, _path())
+    if document_id is None:  # 동시에 두 번 누른 경우 DB의 UNIQUE 인덱스가 막습니다.
+        flash("이미 자료실에 등록된 녹취록이에요.")
+        return redirect(url_for("lecture_detail", note_id=note_id))
+    if _index_or_flash(document_id):
+        flash("녹취록을 자료실에 등록했어요. 이제 자료 검색과 AI 튜터 답변의 근거로 쓸 수 있어요.")
+    return redirect(url_for("lecture_detail", note_id=note_id))
 
 
 @app.get("/lectures/<int:note_id>/audio")
@@ -419,11 +558,12 @@ def lecture_audio_file(note_id):
 
 @app.post("/lectures/<int:note_id>/delete")
 def delete_lecture(note_id):
-    note = db.delete_lecture_note(note_id, g.user["id"], _path())
+    registered = db.get_transcript_document(note_id, g.user["id"], _path())
+    note = db.delete_lecture_note(note_id, g.user["id"], _path())  # 자료실 녹취록 자료와 검색 조각은 CASCADE로 함께 삭제
     if note is None:
         abort(404)
     _remove_audio(note.get("stored_path"))
-    flash("녹음 파일과 녹취록·요약을 모두 삭제했어요.")
+    flash("녹음 파일과 녹취록·요약을 모두 삭제했어요." + (" 자료실에 등록한 녹취록도 함께 삭제됐어요." if registered else ""))
     return redirect(url_for("lectures_page"))
 
 
@@ -462,6 +602,7 @@ def api_transcribe_lecture():
     os.makedirs(os.path.dirname(full_path), exist_ok=True)
     with open(full_path, "wb") as out:
         out.write(data)
+    print(f"[lecture_audio] 저장 파일명={stored_path}, 저장 크기={os.path.getsize(full_path):,}바이트", flush=True)
     filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:200]
     title = title or os.path.splitext(filename)[0] or "제목 없는 수업"
     try:
@@ -521,13 +662,26 @@ def tutor_detail(document_id):
     document, assignment = _tutor_context(document_id)
     report = tutor.get_report(assignment["id"], g.user["id"], _path())
     return render_template(
-        "tutor_detail.html", page="tutor", title="과제 튜터", document=document,
+        "tutor_detail.html", page="tutor", title="과제 튜터", document=document, assignment=assignment,
         analysis=tutor.get_analysis(assignment["id"], _path()), labels=tutor.CATEGORY_LABELS,
         report=report, source_map={s["id"]: s for s in (report or {}).get("sources", [])},
         chat=tutor.get_chat(assignment["id"], g.user["id"], _path()),
         needs_reextract=_looks_unspaced(document),
         quiz=tutor.get_quiz(assignment["id"], g.user["id"], report, _path()),
     )
+
+
+@app.post("/tutor/<int:document_id>/due-date")
+def tutor_due_date(document_id):
+    _, assignment = _tutor_context(document_id)
+    try:
+        due_date = _parse_date(request.form.get("due_date", "").strip())
+    except ValueError:
+        flash("마감기한은 YYYY-MM-DD 형식의 날짜여야 해요.")
+    else:
+        db.set_assignment_due_date(assignment["id"], due_date, g.user["id"], _path())
+        flash("마감기한을 저장했어요." if due_date else "마감기한을 지웠어요. 대시보드의 날짜 미정에 표시돼요.")
+    return redirect(url_for("tutor_detail", document_id=document_id))
 
 
 def _looks_unspaced(document):
@@ -610,6 +764,26 @@ def api_assignments():
     return jsonify([{"id": a["id"], "title": a["title"], "due_date": a["due_date"]} for a in items])
 
 
+@app.patch("/api/assignments/<int:assignment_id>")
+def api_complete_assignment(assignment_id):
+    body = _json_body()
+    done = body.get("is_completed") if body else None
+    if not isinstance(done, bool):
+        return _error("is_completed는 true 또는 false여야 해요.")
+    if not db.set_assignment_completed(assignment_id, done, g.user["id"], _path()):
+        return _error("과제를 찾을 수 없어요.", 404)
+    return jsonify(id=assignment_id, is_completed=done)
+
+
+@app.get("/api/schedule")
+def api_schedule():
+    """대시보드 일정: 할 일과 업로드한 과제를 날짜순으로 돌려줍니다."""
+    items = db.list_schedule(g.user["id"], _path())
+    for item in items:
+        item["url"] = url_for("tutor_detail", document_id=item["document_id"]) if item["document_id"] else None
+    return jsonify(items)
+
+
 @app.get("/api/todos")
 def api_list_todos():
     return jsonify(db.list_all_todos(g.user["id"], _path()))
@@ -627,12 +801,10 @@ def api_add_todo():
     if len(title.strip()) > 200:
         return _error("할 일 이름은 200자까지 입력할 수 있어요.")
 
-    planned_date = body.get("planned_date") or None
-    if planned_date is not None:
-        try:
-            planned_date = date.fromisoformat(planned_date).isoformat()
-        except (TypeError, ValueError):
-            return _error("예정일은 YYYY-MM-DD 형식이어야 해요.")
+    try:
+        planned_date = _parse_date(body.get("planned_date"))
+    except ValueError:
+        return _error("예정일은 YYYY-MM-DD 형식이어야 해요.")
 
     assignment_id = body.get("assignment_id")
     new_title = body.get("new_assignment_title")

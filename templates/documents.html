@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% for message in get_flashed_messages() %}<p class="alert alert-info" role="status">{{ message }}</p>{% endfor %}
 <section class="card">
   <div class="card-head"><h2>{{ info.upload_heading }}</h2></div>
   <p class="muted">{{ info.help_text }}</p>
@@ -11,6 +12,11 @@
     <label>PDF 또는 Word(.docx) 파일 <span class="muted">(20MB, PDF는 300페이지까지)</span>
       <input class="input" type="file" name="file" accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" required>
     </label>
+    {% if source_type == "assignment" %}
+    <label>마감기한 <span class="muted">(선택, 비우면 대시보드의 날짜 미정에 표시돼요)</span>
+      <input class="input" type="date" name="due_date" value="{{ form_due_date }}">
+    </label>
+    {% endif %}
     <button class="btn btn-primary">올리기</button>
   </form>
 </section>
@@ -23,10 +29,13 @@
       {% if source_type == "assignment" %}
       <a href="{{ url_for('tutor_detail', document_id=d.id) }}">{{ d.title }}</a>
       <a class="todo-meta-link" href="{{ url_for('document_page', document_id=d.id) }}">원문</a>
+      <span class="todo-meta">마감기한: {{ d.due_date or "날짜 미정" }}{% if d.is_completed %} · 완료{% endif %}</span>
       {% else %}
+      {% if d.lecture_note_id %}<span class="type-badge transcript">수업 녹취록</span>{% elif is_word(d) %}<span class="type-badge">Word</span>{% else %}<span class="type-badge">PDF</span>{% endif %}
       <a href="{{ url_for('document_page', document_id=d.id) }}">{{ d.title }}</a>
+      {% if d.lecture_note_id %}<a class="todo-meta-link" href="{{ url_for('lecture_detail', note_id=d.lecture_note_id) }}">수업 녹음</a>{% endif %}
       {% endif %}
-      <span class="todo-meta">{{ d.filename }} · {{ d.page_count }}{% if is_word(d) %}개 구역{% else %}페이지{% endif %} · {{ d.created_at }} · {% if d.chunk_count %}검색 준비 완료{% else %}<span class="danger">검색 처리 안 됨</span>{% endif %}</span>
+      <span class="todo-meta">{{ d.filename }} · {{ d.page_count }}{% if d.lecture_note_id %}개 녹음 구간{% elif is_word(d) %}개 구역{% else %}페이지{% endif %} · {{ d.created_at }} · {% if d.chunk_count %}검색 준비 완료{% else %}<span class="danger">검색 처리 안 됨</span>{% endif %}</span>
     </li>
     {% endfor %}
   </ul>

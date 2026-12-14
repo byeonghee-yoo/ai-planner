@@ -4,6 +4,8 @@
 - 검색 범위(source_types)를 명시해서, 과제 PDF와 강의 자료 검색을 서로 섞지 않습니다.
 - 검색은 항상 로그인한 사용자 자신의 문서 안에서만 합니다.
 - 문서를 지우면 조각도 DB에서 함께 지워지므로(ON DELETE CASCADE) 바로 검색에서 빠집니다.
+- 자료실에 등록한 수업 녹취록도 강의 자료(source_type='lecture') 문서입니다. 녹취록 구간 묶음이
+  한 "페이지"가 되므로, 조각마다 그 구간의 재생 시각(start_sec, end_sec)이 따라옵니다.
 """
 
 import os
@@ -23,7 +25,10 @@ TOP_K = 5
 MIN_LEXICAL = float(os.environ.get("RAG_MIN_LEXICAL", "0.3"))   # 핵심 단어 일치 비율 (0~1)
 MIN_SCORE = float(os.environ.get("RAG_MIN_SCORE", "0.6"))       # 의미 점수가 이보다 높으면 단어 일치가 조금만 있어도 인정
 MIN_LEXICAL_WITH_SCORE = 0.15  # 의미 점수가 높아도 핵심 단어가 하나도 없으면 인정하지 않습니다.
-MIN_CHUNK_CHARS = 20  # 제목 한 줄짜리 조각은 어떤 질문과도 비슷해 보여서 근거 후보에서 뺍니다.
+MIN_CHUNK_CHARS = 20
+# 자료실에 등록한 수업 녹취록의 마지막 페이지(AI 요약·핵심 개념). 녹취록 원문이 주 검색 대상이고 이 페이지는 보조 정보라서,
+# 근거 후보 중 원문·강의 자료 조각보다 항상 뒤에 놓습니다.
+TRANSCRIPT_SUMMARY_LABEL = "AI 요약·핵심 개념 (보조 정보)"  # 제목 한 줄짜리 조각은 어떤 질문과도 비슷해 보여서 근거 후보에서 뺍니다.
 
 # 질문에서 뺄 의문사·서술어와, 단어 끝에서 떼어낼 조사
 _STOPWORDS = {
@@ -132,6 +137,12 @@ def _hit(row, score, units):
         "title": row["title"],
         "source_type": row["source_type"],
         "page_number": row["page_number"],
+        # 수업 녹취록이면 노트 id와 구간 시각이 있습니다. PDF·Word는 None입니다.
+        "lecture_note_id": row.get("lecture_note_id"),
+        "label": row.get("label"),
+        "start_sec": row.get("start_sec"),
+        "end_sec": row.get("end_sec"),
+        "auxiliary": bool(row.get("lecture_note_id")) and row.get("label") == TRANSCRIPT_SUMMARY_LABEL,
         "text": row["text"],
         "score": round(float(score), 3),
         "lexical": round(lexical, 2),
@@ -144,27 +155,29 @@ def _hit(row, score, units):
 def _rank(rows, scores, units, top_k):
     """의미 점수와 단어 일치를 반씩 더한 점수로 순위를 매깁니다."""
     hits = [_hit(row, score, units) for row, score in zip(rows, scores)]
-    hits.sort(key=lambda h: (h["grounded"], 0.5 * h["score"] + 0.5 * h["lexical"]), reverse=True)
+    hits.sort(key=lambda h: (h["grounded"], not h["auxiliary"], 0.5 * h["score"] + 0.5 * h["lexical"]), reverse=True)
     return hits[:top_k]
 
 
-def search(user_id, query, source_types, db_path=db.DB_PATH, top_k=TOP_K, document_id=None):
+def search(user_id, query, source_types, db_path=db.DB_PATH, top_k=TOP_K, document_id=None, include_transcripts=True):
     """사용자 자신의 문서 중 source_types 유형에서 query와 가까운 조각을 순위대로 돌려줍니다.
 
     각 결과: {"document_id", "title", "source_type", "page_number", "text", "score", "lexical", "grounded"}
     score는 의미 점수, lexical은 핵심 단어 일치 비율, grounded는 근거 후보인지 여부입니다.
     """
-    rows = db.list_chunk_vectors(user_id, source_types, embeddings.MODEL_NAME, db_path, document_id)
+    rows = db.list_chunk_vectors(user_id, source_types, embeddings.MODEL_NAME, db_path, document_id,
+                                 include_transcripts=include_transcripts)
     if not rows or not query.strip():
         return []
     scores = embeddings.from_blobs([row["embedding"] for row in rows]) @ embeddings.embed_query(query)
     return _rank(rows, scores, query_units(query), top_k)
 
 
-def search_many(user_id, queries, source_types, db_path=db.DB_PATH, per_query=3, limit=8):
+def search_many(user_id, queries, source_types, db_path=db.DB_PATH, per_query=3, limit=8, include_transcripts=True):
     """여러 검색어로 찾아, 같은 조각은 가장 좋은 결과 하나만 남기고 순위대로 limit개까지 돌려줍니다."""
     queries = [q for q in queries if q and q.strip()]
-    rows = db.list_chunk_vectors(user_id, source_types, embeddings.MODEL_NAME, db_path)
+    rows = db.list_chunk_vectors(user_id, source_types, embeddings.MODEL_NAME, db_path,
+                                 include_transcripts=include_transcripts)
     if not rows or not queries:
         return []
     matrix = embeddings.from_blobs([row["embedding"] for row in rows])
@@ -175,5 +188,5 @@ def search_many(user_id, queries, source_types, db_path=db.DB_PATH, per_query=3,
             old = best.get(key)
             if old is None or (hit["grounded"], hit["score"] + hit["lexical"]) > (old["grounded"], old["score"] + old["lexical"]):
                 best[key] = hit
-    ranked = sorted(best.values(), key=lambda h: (h["grounded"], h["score"] + h["lexical"]), reverse=True)
+    ranked = sorted(best.values(), key=lambda h: (h["grounded"], not h["auxiliary"], h["score"] + h["lexical"]), reverse=True)
     return ranked[:limit]

@@ -187,14 +187,18 @@ REPORT_SYSTEM = f"""너는 대학생이 과제를 스스로 해낼 수 있게 �
 def _lecture_sources(hits):
     return [
         {"id": f"S{i}", "kind": "lecture", "document_id": h["document_id"], "title": h["title"],
-         "page_number": h["page_number"], "text": h["text"], "score": h["score"]}
+         "page_number": h["page_number"], "text": h["text"], "score": h["score"],
+         # 수업 녹취록이면 페이지 대신 녹음 구간 시각("03:12~05:40")을 위치로 알려 줍니다.
+         **({"location": h.get("label") or ""} if h.get("lecture_note_id") else {})}
         for i, h in enumerate(hits, start=1)
     ]
 
 
 def _lecture_xml(sources):
     return "\n".join(
-        f'<source id="{s["id"]}" title="{s["title"]}" page="{s["page_number"]}">\n{s["text"]}\n</source>'
+        (f'<source id="{s["id"]}" title="{html.escape(s["title"], quote=True)}" type="수업 녹취록" '
+         f'time="{html.escape(s["location"], quote=True)}">\n{s["text"]}\n</source>' if "location" in s else
+         f'<source id="{s["id"]}" title="{s["title"]}" page="{s["page_number"]}">\n{s["text"]}\n</source>')
         for s in sources
     ) or "(검색된 강의 자료 없음)"
 

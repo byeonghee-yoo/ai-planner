@@ -1,17 +1,27 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="cards" aria-label="오늘 할 일 요약">
+<div class="page-actions"><button type="button" class="btn btn-primary" data-add aria-haspopup="dialog">+ 할 일 추가</button></div>
+<section class="cards" aria-label="할 일 요약">
   <div class="card stat"><span class="stat-label">오늘 할 일</span><strong id="statToday">-</strong></div>
   <div class="card stat"><span class="stat-label">기한 지남</span><strong id="statOverdue" class="danger">-</strong></div>
   <div class="card stat"><span class="stat-label">남은 할 일</span><strong id="statOpen">-</strong></div>
   <div class="card stat"><span class="stat-label">완료</span><strong id="statDone">-</strong></div>
 </section>
-<section class="card">
-  <div class="card-head"><h2>오늘 할 일</h2><button class="btn btn-primary" data-add>+ 새 할 일</button></div>
-  <div id="listToday"></div>
-</section>
-<section class="card">
-  <div class="card-head"><h2>다가오는 할 일</h2><a href="{{ url_for('todos_page') }}">전체 보기</a></div>
-  <div id="listNext"></div>
+<section class="card" aria-labelledby="scheduleTitle">
+  <div class="card-head">
+    <h2 id="scheduleTitle">일정</h2>
+    <div class="filters" role="group" aria-label="완료 상태 필터">
+      <button type="button" class="chip active" data-status="open" aria-pressed="true" aria-controls="schedule">진행 중</button>
+      <button type="button" class="chip" data-status="done" aria-pressed="false" aria-controls="schedule">완료한 일 보기</button>
+    </div>
+  </div>
+  <div class="filters date-filters" id="dateFilters" role="group" aria-label="날짜 필터">
+    <button type="button" class="chip active" data-filter="all" aria-pressed="true" aria-controls="schedule">전체</button>
+    <button type="button" class="chip" data-filter="today" aria-pressed="false" aria-controls="schedule">오늘</button>
+    <button type="button" class="chip" data-filter="overdue" aria-pressed="false" aria-controls="schedule">기한 지남</button>
+    <button type="button" class="chip" data-filter="undated" aria-pressed="false" aria-controls="schedule">날짜 미정</button>
+  </div>
+  <p class="sr-only" id="scheduleCount" role="status"></p>
+  <div id="schedule"></div>
 </section>
 {% endblock %}

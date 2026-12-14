@@ -12,14 +12,14 @@
         · {{ note.created_at }}{% if note.transcribe_model %} · 변환 모델 {{ note.transcribe_model }}{% endif %}</span>
     </div>
     <form method="post" action="{{ url_for('delete_lecture', note_id=note.id) }}"
-          onsubmit="return confirm('이 노트를 삭제할까요? 원본 녹음 파일과 녹취록·요약이 모두 영구 삭제돼요.');">
+          onsubmit="return confirm('이 노트를 삭제할까요? 원본 녹음 파일과 녹취록·요약{% if library_doc %}, 자료실에 등록한 녹취록{% endif %}이 모두 영구 삭제돼요.');">
       <button class="btn btn-danger">노트 전체 삭제</button>
     </form>
   </div>
   {% if note.stored_path %}
   <audio id="player" class="player" controls preload="metadata" src="{{ url_for('lecture_audio_file', note_id=note.id) }}"></audio>
   <form method="post" action="{{ url_for('delete_lecture_audio', note_id=note.id) }}" class="inline-form"
-        onsubmit="return confirm('원본 녹음 파일만 삭제할까요? 녹취록과 요약은 남아요.');">
+        onsubmit="return confirm('원본 녹음 파일만 삭제할까요? 녹취록과 요약{% if library_doc %}, 자료실의 녹취록{% endif %}은 남아요.');">
     <button class="btn btn-ghost small-btn">원본 녹음만 삭제</button>
   </form>
   {% else %}
@@ -29,10 +29,21 @@
   <p class="alert" role="note">이 녹취록에는 시간 정보가 없어요. 사용한 음성 변환 모델이 구간 타임스탬프를 주지 않아,
     시간을 임의로 만들지 않고 구간 이동 기능을 끄고 보여줘요.</p>
   {% endif %}
+  <div class="index-status" id="library">
+    {% if library_doc %}
+    <span>자료실에 등록된 녹취록이에요{% if library_doc.chunk_count %} · 검색 조각 {{ library_doc.chunk_count }}개{% else %} · <span class="danger">검색 처리 안 됨</span>{% endif %}
+      · <a href="{{ url_for('document_page', document_id=library_doc.id) }}">자료실에서 보기</a></span>
+    {% else %}
+    <span class="muted">녹취록을 자료실에 등록하면 자료 검색과 AI 튜터(챗봇·학습 가이드)가 근거로 써요. 음성을 다시 변환하지 않아요.</span>
+    <form method="post" action="{{ url_for('register_lecture_transcript', note_id=note.id) }}">
+      <button class="btn btn-secondary">자료실에 등록</button>
+    </form>
+    {% endif %}
+  </div>
   <p class="muted"><a href="{{ url_for('lectures_page') }}">목록으로</a></p>
 </section>
 
-<section class="card">
+<section class="card" id="summary">
   <div class="card-head"><h2>수업 요약</h2>
     <button class="btn btn-secondary" id="retrySummary" type="button">{% if summary %}요약 다시 만들기{% else %}요약 만들기{% endif %}</button>
   </div>
@@ -80,7 +91,7 @@
   {% endif %}
 </section>
 
-<section class="card">
+<section class="card" id="transcript">
   <div class="card-head"><h2>녹취록</h2></div>
   {% if note.segments %}
   <ol class="segments" id="segments">

@@ -5,18 +5,24 @@
   <div class="card-head">
     <div>
       <h2>{{ document.title }}</h2>
-      <span class="todo-meta">{{ document.filename }} · {{ document.page_count }}{% if is_word(document) %}개 구역{% else %}페이지{% endif %} · {{ document.created_at }}</span>
+      <span class="todo-meta">{% if document.lecture_note_id %}<span class="type-badge transcript">수업 녹취록</span>{% endif %}{{ document.filename }} · {{ document.page_count }}{% if document.lecture_note_id %}개 녹음 구간{% elif is_word(document) %}개 구역{% else %}페이지{% endif %} · {{ document.created_at }}{% if document.source_type == "assignment" %} · 마감기한: {{ document.due_date or "날짜 미정" }}{% endif %}</span>
     </div>
     <form method="post" action="{{ url_for('delete_document', document_id=document.id) }}"
-          onsubmit="return confirm('이 문서를 삭제할까요? 저장된 텍스트와 검색 자료도 함께 지워져요.');">
+          onsubmit="return confirm('{% if document.lecture_note_id %}자료실에서 이 녹취록을 삭제할까요? 검색 자료만 지워지고 수업 녹음과 복습 노트는 남아요.{% else %}이 문서를 삭제할까요? 저장된 텍스트와 검색 자료도 함께 지워져요.{% if document.source_type == "assignment" %} 대시보드의 이 과제 일정도 사라져요.{% endif %}{% endif %}');">
       <button class="btn btn-danger">문서 삭제</button>
     </form>
   </div>
+  {% if document.lecture_note_id %}
+  <p class="muted">수업 녹음의 녹취록을 녹음 구간별로 나눈 텍스트예요. 마지막 구간은 AI 요약·핵심 개념(보조 정보)이에요.
+    <a href="{{ url_for(back_endpoint) }}">목록으로</a> · <a href="{{ url_for('lecture_detail', note_id=document.lecture_note_id) }}">수업 녹음 상세 열기</a>
+  </p>
+  {% else %}
   <p class="muted">
     {% if document.source_type == "assignment" %}과제 파일{% else %}강의 자료{% endif %}에서 추출한 {% if is_word(document) %}제목·문단 구역별{% else %}페이지별{% endif %} 텍스트예요.
     <a href="{{ url_for(back_endpoint) }}">목록으로</a>
     {% if document.source_type == "assignment" %} · <a href="{{ url_for('tutor_detail', document_id=document.id) }}">AI 튜터 열기</a>{% endif %}
   </p>
+  {% endif %}
   <div class="index-status">
     {% if document.chunk_count %}
     <span>검색 준비 완료 · 조각 {{ document.chunk_count }}개</span>
@@ -24,14 +30,14 @@
     <span class="danger">아직 검색용으로 처리되지 않았어요.</span>
     {% endif %}
     <form method="post" action="{{ url_for('index_document', document_id=document.id) }}">
-      <button class="btn btn-secondary">{% if document.chunk_count %}텍스트 다시 추출 후 처리{% else %}검색용으로 처리{% endif %}</button>
+      <button class="btn btn-secondary">{% if document.lecture_note_id %}저장된 녹취록으로 다시 처리{% elif document.chunk_count %}텍스트 다시 추출 후 처리{% else %}검색용으로 처리{% endif %}</button>
     </form>
   </div>
 </section>
 <section class="card">
   {% for p in document.pages %}
   <div class="page-block" id="p{{ p.page_number }}">
-    <span class="page-label">{{ p.label or "p." ~ p.page_number }}</span>
+    <span class="page-label">{% if p.start_sec is not none and document.lecture_note_id %}<a href="{{ source_href(document.id, p.page_number) }}">▶ {{ p.label }}</a>{% else %}{{ p.label or "p." ~ p.page_number }}{% endif %}</span>
     {% if p.text %}<div class="page-text">{{ p.text }}</div>{% else %}<p class="muted">이 {% if p.label %}구역{% else %}페이지{% endif %}에서는 글자를 찾지 못했어요.</p>{% endif %}
   </div>
   {% endfor %}

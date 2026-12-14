@@ -84,6 +84,20 @@
 
     // 재생 중인 녹취록 구간을 강조합니다.
     const rows = [...document.querySelectorAll("#segments li")];
+
+    // 자료 검색·AI 튜터의 출처 링크(?t=초)로 들어오면 그 구간을 강조하고 재생 위치를 맞춥니다.
+    const jump = Number(new URLSearchParams(location.search).get("t"));
+    if (new URLSearchParams(location.search).has("t") && Number.isFinite(jump)) {
+      const row = rows.find((r) => jump >= Number(r.dataset.start) - 0.01 && jump < Number(r.dataset.end)) || rows.find((r) => Number(r.dataset.start) >= jump);
+      if (row) {
+        row.classList.add("playing", "jumped");
+        row.scrollIntoView({ block: "center" });
+      }
+      if (player) {
+        const seek = () => { player.currentTime = jump; };
+        if (player.readyState >= 1) seek(); else player.addEventListener("loadedmetadata", seek, { once: true });
+      }
+    }
     if (player && rows.length) {
       player.addEventListener("timeupdate", () => {
         const t = player.currentTime;
@@ -126,12 +140,15 @@
     if (file.size > maxBytes) return setError(`파일이 너무 커요. ${Math.round(maxBytes / 1048576)}MB 이하만 올릴 수 있어요. 녹음을 나누거나 mp3·m4a처럼 압축된 형식으로 바꿔 올려 주세요.`);
     if (!form.elements.consent.checked) return setError("녹음 파일이 외부 AI API로 전송된다는 안내를 확인하고 동의에 체크해 주세요.");
 
+    // FormData는 fieldset을 비활성화하기 전에 만들어야 합니다.
+    // 비활성화된 fieldset 안의 입력(file·title·consent)은 FormData에서 빠지기 때문입니다.
+    const formData = new FormData(form);
     const fieldset = el("lectureFieldset");
     fieldset.disabled = true;
     setStatus("파일 올리는 중… 0%");
     let note = null;
     try {
-      note = await uploadAudio(new FormData(form));
+      note = await uploadAudio(formData);
       await summarizeAndEnrich(note.id);
       location.href = `/lectures/${note.id}`;
     } catch (error) {

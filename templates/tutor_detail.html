@@ -3,8 +3,8 @@
   {%- if ids -%}
   <span class="sources">
     {%- for sid in ids %}{% set s = source_map.get(sid) %}{% if s %}
-    <a class="source-chip {{ s.kind }}" href="{{ url_for('document_page', document_id=s.document_id) }}#p{{ s.page_number }}"
-       title="{{ s.title }}">{% if s.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
+    <a class="source-chip {{ s.kind }}" href="{{ source_href(s.document_id, s.page_number) }}"
+       title="{{ s.title }}">{{ source_kind(s.document_id, s.kind) }} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
     {%- endif %}{% endfor %}
   </span>
   {%- else -%}
@@ -24,6 +24,13 @@
       <span class="todo-meta">{{ document.page_count }}{% if is_word(document) %}개 구역{% else %}페이지{% endif %} · <a href="{{ url_for('document_page', document_id=document.id) }}">원문 보기</a></span>
     </div>
   </div>
+  <form class="due-form" method="post" action="{{ url_for('tutor_due_date', document_id=document.id) }}">
+    <label>마감기한 <span class="muted">(선택)</span>
+      <input class="input" type="date" name="due_date" value="{{ assignment.due_date or '' }}">
+    </label>
+    <button class="btn btn-secondary">마감기한 저장</button>
+    {% if assignment.is_completed %}<span class="type-badge">완료한 과제</span>{% endif %}
+  </form>
   <p class="muted">AI는 이 과제 파일과 자료실에 올린 강의 자료만 근거로 답해요. 근거가 없는 내용은 "근거 없음"으로 표시해요.</p>
 </section>
 
@@ -128,7 +135,7 @@
       {% if q.sources %}
       <span class="sources">먼저 읽어 볼 자료:
         {% for s in q.sources %}
-        <a class="source-chip {{ s.kind }}" href="{{ url_for('document_page', document_id=s.document_id) }}#p{{ s.page_number }}">{% if s.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
+        <a class="source-chip {{ s.kind }}" href="{{ source_href(s.document_id, s.page_number) }}">{{ source_kind(s.document_id, s.kind) }} · {{ s.title }} {{ source_label(s.document_id, s.page_number) }}</a>
         {% endfor %}
       </span>
       {% endif %}
@@ -146,7 +153,7 @@
         {% if a.review %}
         <span class="sources">다시 읽어 볼 곳:
           {% for c in a.review %}
-          <a class="source-chip {{ c.kind }}" href="{{ url_for('document_page', document_id=c.document_id) }}#p{{ c.page_number }}">[{{ c.id }}] {% if c.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
+          <a class="source-chip {{ c.kind }}" href="{{ source_href(c.document_id, c.page_number) }}">[{{ c.id }}] {{ source_kind(c.document_id, c.kind) }} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
           {% if c.weak %}<span class="badge-none">[{{ c.id }}] 출처 일치도 낮음</span>{% endif %}
           {% endfor %}
         </span>
@@ -189,7 +196,7 @@
         {% if m.cited %}
         <span class="sources">
           {% for c in m.cited %}
-          <a class="source-chip {{ c.kind }}" href="{{ url_for('document_page', document_id=c.document_id) }}#p{{ c.page_number }}">[{{ c.id }}] {% if c.kind == "lecture" %}강의 자료{% else %}과제{% endif %} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
+          <a class="source-chip {{ c.kind }}" href="{{ source_href(c.document_id, c.page_number) }}">[{{ c.id }}] {{ source_kind(c.document_id, c.kind) }} · {{ c.title }} {{ source_label(c.document_id, c.page_number) }}</a>
           {% if c.weak %}<span class="badge-none" title="답변 문장의 핵심 단어가 이 자료에 거의 없어요">[{{ c.id }}] 출처 일치도 낮음</span>{% endif %}
           {% endfor %}
         </span>
@@ -207,7 +214,7 @@
               {% for r in m.retrieved %}
               <tr>
                 <td>{{ r.id or "-" }}</td>
-                <td><a href="{{ url_for('document_page', document_id=r.document_id) }}#p{{ r.page_number }}">{% if r.kind == "lecture" %}강의{% else %}과제{% endif %} · {{ r.title }} {{ source_label(r.document_id, r.page_number) }}</a>
+                <td><a href="{{ source_href(r.document_id, r.page_number) }}">{{ source_kind(r.document_id, r.kind) }} · {{ r.title }} {{ source_label(r.document_id, r.page_number) }}</a>
                   <div class="evidence">{{ r.snippet }}</div></td>
                 <td>{{ r.score }}</td>
                 <td>{{ (r.lexical * 100)|round|int }}%</td>
