@@ -17,6 +17,7 @@
         ("library", "library_page", "자료실"),
         ("search", "search_page", "자료 검색"),
         ("lectures", "lectures_page", "수업 녹음 복습"),
+        ("question_bank", "qb.page", "문제은행"),
         ("settings", "settings_page", "설정"),
       ] %}
       <a href="{{ url_for(endpoint) }}" class="nav-link{% if page == key %} active{% endif %}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>

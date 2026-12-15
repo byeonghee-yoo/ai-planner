@@ -29,6 +29,7 @@ import lecture_audio  # noqa: E402
 import llm  # noqa: E402
 import rag  # noqa: E402
 import tutor  # noqa: E402
+from question_bank import bp as question_bank_bp  # noqa: E402  (문제은행: 별도 모듈)
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -40,6 +41,8 @@ app.config["DB_PATH"] = db.DB_PATH
 DOCUMENT_MAX_BYTES = 20 * 1024 * 1024  # 문서(PDF, Word) 업로드는 20MB까지
 # 강의 음성은 25MB까지 받으므로 요청 한도는 여유를 둡니다. 문서는 upload_document에서 20MB로 따로 막습니다.
 app.config["MAX_CONTENT_LENGTH"] = lecture_audio.MAX_BYTES + 1024 * 1024
+# 문제은행 화면과 API. 로그인 확인(check_login)은 아래 before_request가 그대로 적용합니다.
+app.register_blueprint(question_bank_bp)
 
 
 def _path():
